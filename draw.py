@@ -1,75 +1,85 @@
 #!/usr/bin/env python3
-"""Draw THE WORLD TODAY - 29 November 2026 front page (1024x1024).
+"""THE WORLD TODAY - front page for 29 November 2026 (1024x1024).
 
-Original work for make.fun news-image-20261129. Draws a broadsheet
-front page with PIL from 50 verified 29-Nov-2026 stories, then saves
-entry.png. Run: python3 draw.py  (writes entry.png next to it)
+Original artwork for the make.fun news-image-20261129 bounty. It draws
+a broadsheet front page from 50 verified stories of 29 Nov 2026 with
+PIL and writes entry.png next to this file.
+
+Run it with: python3 draw.py
 """
 import os
+
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-W, H = 1024, 1024
-PAPER = (247, 240, 220)
-INK = (18, 18, 18)
-RED = (139, 26, 26)
-MAROON = (120, 20, 20)
-TEAL = (15, 95, 107)
-GREEN = (34, 110, 60)
-GREY = (90, 84, 72)
-LIGHT = (232, 222, 198)
-SKY = (16, 32, 64)
-SEA = (52, 96, 120)
+PAGE_W, PAGE_H = 1024, 1024
 
-SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-SERIFB = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-SANSB = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+PAL = {
+    "paper": (247, 240, 220),
+    "ink": (18, 18, 18),
+    "red": (139, 26, 26),
+    "maroon": (120, 20, 20),
+    "teal": (15, 95, 107),
+    "green": (34, 110, 60),
+    "grey": (90, 84, 72),
+    "cream": (232, 222, 198),
+    "navy": (16, 32, 64),
+    "sea": (52, 96, 120),
+    "sand": (214, 196, 160),
+    "pale": (214, 232, 238),
+    "land": (222, 208, 170),
+    "gold": (255, 220, 80),
+    "white": (255, 255, 255),
+}
+
+FONT_FILES = {
+    "serif": "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+    "serif_b": "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    "sans": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "sans_b": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+}
 
 
-def F(path, size):
-    return ImageFont.truetype(path, size)
+def ft(style, size):
+    return ImageFont.truetype(FONT_FILES[style], size)
 
 
-def wrap(d, text, font, maxw):
-    words = text.split()
-    lines, cur = [], ""
-    for w in words:
-        t = (cur + " " + w).strip()
-        if d.textlength(t, font=font) <= maxw:
-            cur = t
+def fit(d, text, font, width):
+    """Split text into lines that fit inside width pixels."""
+    out, line = [], ""
+    for word in text.split():
+        trial = word if not line else line + " " + word
+        if d.textlength(trial, font=font) <= width:
+            line = trial
         else:
-            if cur:
-                lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
-    return lines
+            out.append(line)
+            line = word
+    if line:
+        out.append(line)
+    return out
 
 
-def badge(d, x, y, kind, small=False):
-    """Verification badge. Returns width used."""
-    col = {"CONFIRMED": RED, "OFFICIAL": TEAL, "REPORTED": GREEN}[kind]
-    if small:
-        f = F(SANSB, 7)
-        h = 9
-    else:
-        f = F(SANSB, 8)
-        h = 12
-    w = int(d.textlength(kind, font=f)) + 8
-    d.rounded_rectangle([x, y, x + w, y + h], radius=2, fill=col)
-    d.text((x + 4, y + 1), kind, font=f, fill=(255, 255, 255))
-    return w
+def tag(d, x, y, label, tiny=False):
+    """A verification tag (CONFIRMED / OFFICIAL / REPORTED)."""
+    colour = {"CONFIRMED": PAL["red"], "OFFICIAL": PAL["teal"],
+              "REPORTED": PAL["green"]}[label]
+    fnt = ft("sans_b", 7 if tiny else 8)
+    hgt = 9 if tiny else 12
+    wid = int(d.textlength(label, font=fnt)) + 8
+    d.rounded_rectangle([x, y, x + wid, y + hgt], radius=2, fill=colour)
+    d.text((x + 4, y + 1), label, font=fnt, fill=PAL["white"])
+    return wid
 
 
-def para(d, x, y, text, font, maxw, leading, fill=INK, maxlines=2):
-    lines = wrap(d, text, font, maxw)[:maxlines]
-    for i, ln in enumerate(lines):
-        d.text((x, y + i * leading), ln, font=font, fill=fill)
-    return y + len(lines) * leading
+def block(d, x, y, text, font, width, leading, limit=2):
+    """Draw wrapped text, at most `limit` lines. Returns the next y."""
+    for i, ln in enumerate(fit(d, text, font, width)[:limit]):
+        d.text((x, y + i * leading), ln, font=font, fill=PAL["ink"])
+    return y + min(len(fit(d, text, font, width)), limit) * leading
 
 
-# --- story data: (n, headline, summary, badge, scene) ---
+# --- the 50 stories -----------------------------------------------------
+# (number, headline, summary, badge, scene kind)
 HEROES = [
     (1, "SPAIN: PP WINS, VOX ENTERS GOVERNMENT",
      "Feijoo's PP wins the snap election with ~92% counted: PP 134, PSOE 115, Vox 53. PP+Vox hold 187 of 350 seats, past the 176 majority. Sanchez concedes, ending eight years in power.",
@@ -179,126 +189,164 @@ NOTYET = [
 ]
 
 
-# --- illustrated scenes -------------------------------------------------
-def scene(d, box, kind):
-    x0, y0, x1, y1 = box
-    w, h = x1 - x0, y1 - y0
+# --- scenes: one small drawing per illustrated story --------------------
+def _spain(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["cream"])
+    d.text((x0 + 6, y0 + 3), "MADRID", font=ft("sans_b", 8), fill=PAL["ink"])
+    d.rectangle((x0 + 8, y0 + 26, x0 + 34, y1 - 16), fill=PAL["sea"])
+    d.rectangle((x0 + 10, y0 + 20, x0 + 32, y0 + 26), fill=PAL["ink"])
+    d.rectangle((x0 + 40, y0 + 34, x0 + 62, y1 - 16), fill=PAL["red"])
+    d.rectangle((x0 + 68, y0 + 18, x0 + 94, y1 - 16), fill=PAL["green"])
+    d.text((x0 + 42, y0 + 42), "134", font=ft("sans_b", 9), fill=PAL["white"])
+    d.text((x0 + 70, y0 + 26), "53", font=ft("sans_b", 9), fill=PAL["white"])
+    d.text((x0 + 6, y1 - 12), "PP 134  •  VOX 53", font=ft("sans_b", 8), fill=PAL["red"])
+
+
+def _tanker(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["sea"])
+    d.text((x0 + 6, y0 + 3), "HORMUZ", font=ft("sans_b", 8), fill=PAL["white"])
+    cy = (y0 + y1) // 2
+    d.rectangle((x0 + 8, cy - 2, x0 + 66, cy + 10), fill=(40, 40, 40))
+    d.rectangle((x0 + 18, cy - 12, x0 + 32, cy - 2), fill=(200, 200, 200))
+    d.polygon([(x0 + 72, cy - 12), (x0 + 86, cy), (x0 + 72, cy + 10)], fill=(120, 120, 120))
+    cx = (x0 + x1) // 2
+    for dx, dy, r, col in [(0, -10, 11, (255, 140, 40)), (-10, -2, 8, (255, 90, 20)),
+                           (10, -4, 7, (255, 170, 60))]:
+        d.ellipse((cx + dx - r, cy + dy - r, cx + dx + r, cy + dy + r), fill=col)
+    d.ellipse((x1 - 16, y1 - 14, x1 - 8, y1 - 6), fill=PAL["ink"])
+    d.text((x0 + 6, y1 - 12), "MINE STRIKE", font=ft("sans_b", 8), fill=PAL["gold"])
+
+
+def _taipei(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["cream"])
+    d.text((x0 + 6, y0 + 3), "TAIPEI", font=ft("sans_b", 8), fill=PAL["ink"])
+    d.rectangle((x0 + 8, y0 + 26, x0 + 30, y1 - 16), fill=PAL["sea"])
+    d.rectangle((x0 + 10, y0 + 22, x0 + 28, y0 + 26), fill=PAL["ink"])
+    d.polygon([(x0 + 36, y0 + 30), (x0 + 54, y0 + 8), (x0 + 72, y0 + 30)], fill=PAL["red"])
+    d.rectangle((x0 + 78, y0 + 34, x0 + 96, y1 - 16), fill=PAL["green"])
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    if kind == "spain":
-        d.rectangle(box, fill=(232, 222, 198))
-        d.rectangle([x0 + 8, y0 + 26, x0 + 34, y1 - 16], fill=(52, 96, 120))
-        d.rectangle([x0 + 10, y0 + 20, x0 + 32, y0 + 26], fill=INK)
-        d.rectangle([x0 + 40, y0 + 34, x0 + 62, y1 - 16], fill=RED)
-        d.rectangle([x0 + 68, y0 + 18, x0 + 94, y1 - 16], fill=(24, 100, 44))
-        d.text((x0 + 42, y0 + 42), "134", font=F(SANSB, 9), fill=(255, 255, 255))
-        d.text((x0 + 70, y0 + 26), "53", font=F(SANSB, 9), fill=(255, 255, 255))
-        d.text((x0 + 6, y0 + 3), "MADRID", font=F(SANSB, 8), fill=INK)
-        d.text((x0 + 6, y1 - 12), "PP 134  •  VOX 53", font=F(SANSB, 8), fill=RED)
-    elif kind == "tanker":
-        d.rectangle(box, fill=(52, 96, 120))
-        d.rectangle([x0 + 8, cy - 2, x0 + 66, cy + 10], fill=(40, 40, 40))
-        d.rectangle([x0 + 18, cy - 12, x0 + 32, cy - 2], fill=(200, 200, 200))
-        d.polygon([(x0 + 72, cy - 12), (x0 + 86, cy), (x0 + 72, cy + 10)], fill=(120, 120, 120))
-        for dx, dy, r, col in [(0, -10, 11, (255, 140, 40)), (-10, -2, 8, (255, 90, 20)),
-                               (10, -4, 7, (255, 170, 60))]:
-            d.ellipse([cx + dx - r, cy + dy - r, cx + dx + r, cy + dy + r], fill=col)
-        d.ellipse([x1 - 16, y1 - 14, x1 - 8, y1 - 6], fill=INK)
-        d.text((x0 + 6, y0 + 3), "HORMUZ", font=F(SANSB, 8), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "MINE STRIKE", font=F(SANSB, 8), fill=(255, 220, 80))
-    elif kind == "taipei":
-        d.rectangle(box, fill=(232, 222, 198))
-        d.rectangle([x0 + 8, y0 + 26, x0 + 30, y1 - 16], fill=(52, 96, 120))
-        d.rectangle([x0 + 10, y0 + 22, x0 + 28, y0 + 26], fill=INK)
-        d.polygon([(x0 + 36, y0 + 30), (x0 + 54, y0 + 8), (x0 + 72, y0 + 30)], fill=RED)
-        d.rectangle([x0 + 78, y0 + 34, x0 + 96, y1 - 16], fill=(24, 100, 44))
-        d.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(255, 220, 80), outline=INK)
-        d.text((x0 + 6, y0 + 3), "TAIPEI", font=F(SANSB, 8), fill=INK)
-        d.text((x0 + 6, y1 - 12), "KMT 11  •  53.72%", font=F(SANSB, 8), fill=RED)
-    elif kind == "race":
-        d.rectangle(box, fill=(16, 32, 64))
-        d.rectangle([x0 + 6, cy - 5, x0 + 40, cy + 5], fill=(0, 180, 180))
-        d.polygon([(x0 + 40, cy - 5), (x0 + 52, cy), (x0 + 40, cy + 5)], fill=(0, 180, 180))
-        d.ellipse([x0 + 12, cy + 5, x0 + 20, cy + 11], fill=INK)
-        d.ellipse([x0 + 32, cy + 5, x0 + 40, cy + 11], fill=INK)
-        d.text((x0 + 6, y0 + 3), "LUSAIL", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "1:23:58", font=F(SANSB, 7), fill=(255, 220, 80))
-    elif kind == "troops":
-        d.rectangle(box, fill=(214, 196, 160))
-        for i, col in enumerate([(24, 100, 44), (139, 26, 26)]):
-            fx = x0 + 8 + i * 24
-            d.rectangle([fx, y0 + 10, fx + 4, y0 + 34], fill=INK)
-            d.polygon([(fx + 4, y0 + 10), (fx + 22, y0 + 16), (fx + 4, y0 + 22)], fill=col)
-        d.rectangle([x0 + 6, y1 - 20, x1 - 6, y1 - 14], fill=(90, 84, 72))
-        d.text((x0 + 6, y0 + 3), "RIYADH", font=F(SANSB, 7), fill=INK)
-        d.text((x0 + 6, y1 - 12), "PAKISTAN", font=F(SANSB, 7), fill=RED)
-    elif kind == "reject":
-        d.rectangle(box, fill=(232, 222, 198))
-        d.rectangle([x0 + 6, y0 + 20, x0 + 26, y1 - 16], fill=(52, 96, 120))
-        d.rectangle([x0 + 30, y0 + 20, x0 + 50, y1 - 16], fill=(139, 26, 26))
-        d.text((x0 + 6, y0 + 3), "TEL AVIV", font=F(SANSB, 7), fill=INK)
-        d.text((x0 + 6, y1 - 12), "NO DEAL", font=F(SANSB, 7), fill=RED)
-    elif kind == "street":
-        d.rectangle(box, fill=(232, 214, 170))
-        d.rectangle([x0 + 4, y0 + 16, x0 + 18, y0 + 34], fill=(180, 160, 120))
-        d.rectangle([x0 + 22, y0 + 22, x0 + 36, y0 + 36], fill=(150, 130, 95))
-        d.rectangle([x0 + 40, y0 + 14, x0 + 52, y0 + 32], fill=(180, 160, 120))
-        for fx in (x0 + 10, x0 + 26, x0 + 42):
-            d.ellipse([fx, y1 - 26, fx + 6, y1 - 20], fill=INK)
-            d.rectangle([fx + 1, y1 - 20, fx + 5, y1 - 14], fill=INK)
-        d.text((x0 + 6, y0 + 3), "DHAKA", font=F(SANSB, 7), fill=INK)
-        d.text((x0 + 6, y1 - 12), "2 DEAD", font=F(SANSB, 7), fill=RED)
-    elif kind == "swiss":
-        d.rectangle(box, fill=(214, 232, 238))
-        d.rectangle([x0 + 12, y0 + 20, x0 + 44, y0 + 34], fill=(255, 255, 255), outline=RED, width=2)
-        d.rectangle([x0 + 22, y0 + 18, x0 + 34, y0 + 20], fill=(255, 255, 255), outline=INK)
-        d.rectangle([x0 + 26, y0 + 23, x0 + 30, y0 + 31], fill=RED)
-        d.rectangle([x0 + 21, y0 + 26, x0 + 35, y0 + 28], fill=RED)
-        d.text((x0 + 6, y0 + 3), "BERN", font=F(SANSB, 7), fill=INK)
-        d.text((x0 + 6, y1 - 12), "54.3% YES", font=F(SANSB, 7), fill=RED)
-    elif kind == "rial":
-        d.rectangle(box, fill=(16, 32, 64))
-        d.line([x0 + 6, y0 + 12, x0 + 20, y0 + 20, x0 + 34, y0 + 16, x0 + 50, y0 + 32], fill=(255, 90, 90), width=3)
-        d.polygon([(x0 + 44, y0 + 27), (x0 + 50, y0 + 32), (x0 + 44, y0 + 37)], fill=(255, 90, 90))
-        d.text((x0 + 6, y0 + 3), "TEHRAN", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "3,000,000", font=F(SANSB, 7), fill=(255, 220, 80))
-    elif kind == "football":
-        d.rectangle(box, fill=(24, 100, 44))
-        d.ellipse([x0 + 6, y1 - 22, x1 - 6, y1 - 14], outline=(255, 255, 255), width=2)
-        d.rectangle([x0 + 18, y0 + 10, x0 + 44, y0 + 24], fill=(255, 255, 255))
-        d.line([x0 + 18, y0 + 10, x0 + 44, y0 + 24], fill=INK, width=1)
-        d.line([x0 + 44, y0 + 10, x0 + 18, y0 + 24], fill=INK, width=1)
-        d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=(255, 255, 255), outline=INK)
-        d.text((x0 + 6, y0 + 3), "LONDON", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "2-2", font=F(SANSB, 7), fill=(255, 220, 80))
-    elif kind == "nfl":
-        d.rectangle(box, fill=(24, 100, 44))
-        for i in range(4):
-            lx = x0 + 8 + i * 12
-            d.line([lx, y0 + 12, lx, y1 - 16], fill=(255, 255, 255), width=1)
-        d.ellipse([cx - 10, cy - 6, cx + 10, cy + 6], fill=(139, 26, 26), outline=(255, 255, 255))
-        d.text((x0 + 6, y0 + 3), "NEW YORK", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "34-30", font=F(SANSB, 7), fill=(255, 220, 80))
-    elif kind == "drone":
-        d.rectangle(box, fill=(20, 20, 40))
-        for sx, sy in [(8, 10), (24, 20), (40, 8), (50, 22)]:
-            d.ellipse([x0 + sx - 3, y0 + sy - 3, x0 + sx + 3, y0 + sy + 3], fill=(255, 255, 255))
-        d.rectangle([cx - 10, cy - 4, cx + 10, cy + 4], fill=(150, 150, 150))
-        for ox, oy in [(-16, -10), (16, -10), (-16, 10), (16, 10)]:
-            d.line([cx, cy, cx + ox, cy + oy], fill=(150, 150, 150), width=2)
-            d.ellipse([cx + ox - 6, cy + oy - 2, cx + ox + 6, cy + oy + 2], outline=(255, 255, 255), width=2)
-        d.text((x0 + 4, y0 + 3), "1,017", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 4, y1 - 12), "KYIV", font=F(SANSB, 7), fill=(255, 220, 80))
-    elif kind == "ship":
-        d.rectangle(box, fill=(52, 96, 120))
-        d.rectangle([x0 + 4, cy - 4, x0 + 40, cy + 8], fill=(40, 40, 40))
-        d.rectangle([x0 + 12, cy - 12, x0 + 22, cy - 4], fill=(200, 200, 200))
-        d.polygon([(x0 + 40, cy - 12), (x0 + 52, cy), (x0 + 40, cy + 8)], fill=(120, 120, 120))
-        d.line([x0 + 40, cy - 12, x0 + 52, y0 + 8], fill=(255, 220, 80), width=2)
-        d.text((x0 + 6, y0 + 3), "INCHEON", font=F(SANSB, 7), fill=(255, 255, 255))
-        d.text((x0 + 6, y1 - 12), "MISSING", font=F(SANSB, 7), fill=(255, 255, 255))
+    d.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), fill=PAL["gold"], outline=PAL["ink"])
+    d.text((x0 + 6, y1 - 12), "KMT 11  •  53.72%", font=ft("sans_b", 8), fill=PAL["red"])
 
 
-# --- world map (schematic, numbered pins 1-50) -------------------------
+def _race(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["navy"])
+    d.text((x0 + 6, y0 + 3), "LUSAIL", font=ft("sans_b", 7), fill=PAL["white"])
+    cy = (y0 + y1) // 2
+    d.rectangle((x0 + 6, cy - 5, x0 + 40, cy + 5), fill=(0, 180, 180))
+    d.polygon([(x0 + 40, cy - 5), (x0 + 52, cy), (x0 + 40, cy + 5)], fill=(0, 180, 180))
+    d.ellipse((x0 + 12, cy + 5, x0 + 20, cy + 11), fill=PAL["ink"])
+    d.ellipse((x0 + 32, cy + 5, x0 + 40, cy + 11), fill=PAL["ink"])
+    d.text((x0 + 6, y1 - 12), "1:23:58", font=ft("sans_b", 7), fill=PAL["gold"])
+
+
+def _troops(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["sand"])
+    d.text((x0 + 6, y0 + 3), "RIYADH", font=ft("sans_b", 7), fill=PAL["ink"])
+    for i, col in enumerate((PAL["green"], PAL["red"])):
+        fx = x0 + 8 + i * 24
+        d.rectangle((fx, y0 + 10, fx + 4, y0 + 34), fill=PAL["ink"])
+        d.polygon([(fx + 4, y0 + 10), (fx + 22, y0 + 16), (fx + 4, y0 + 22)], fill=col)
+    d.rectangle((x0 + 6, y1 - 20, x1 - 6, y1 - 14), fill=PAL["grey"])
+    d.text((x0 + 6, y1 - 12), "PAKISTAN", font=ft("sans_b", 7), fill=PAL["red"])
+
+
+def _reject(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["cream"])
+    d.text((x0 + 6, y0 + 3), "TEL AVIV", font=ft("sans_b", 7), fill=PAL["ink"])
+    d.rectangle((x0 + 6, y0 + 20, x0 + 26, y1 - 16), fill=PAL["sea"])
+    d.rectangle((x0 + 30, y0 + 20, x0 + 50, y1 - 16), fill=PAL["red"])
+    d.text((x0 + 6, y1 - 12), "NO DEAL", font=ft("sans_b", 7), fill=PAL["red"])
+
+
+def _street(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=(232, 214, 170))
+    d.text((x0 + 6, y0 + 3), "DHAKA", font=ft("sans_b", 7), fill=PAL["ink"])
+    d.rectangle((x0 + 4, y0 + 16, x0 + 18, y0 + 34), fill=(180, 160, 120))
+    d.rectangle((x0 + 22, y0 + 22, x0 + 36, y0 + 36), fill=(150, 130, 95))
+    d.rectangle((x0 + 40, y0 + 14, x0 + 52, y0 + 32), fill=(180, 160, 120))
+    for fx in (x0 + 10, x0 + 26, x0 + 42):
+        d.ellipse((fx, y1 - 26, fx + 6, y1 - 20), fill=PAL["ink"])
+        d.rectangle((fx + 1, y1 - 20, fx + 5, y1 - 14), fill=PAL["ink"])
+    d.text((x0 + 6, y1 - 12), "2 DEAD", font=ft("sans_b", 7), fill=PAL["red"])
+
+
+def _swiss(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["pale"])
+    d.text((x0 + 6, y0 + 3), "BERN", font=ft("sans_b", 7), fill=PAL["ink"])
+    d.rectangle((x0 + 12, y0 + 20, x0 + 44, y0 + 34), fill=PAL["white"], outline=PAL["red"], width=2)
+    d.rectangle((x0 + 22, y0 + 18, x0 + 34, y0 + 20), fill=PAL["white"], outline=PAL["ink"])
+    d.rectangle((x0 + 26, y0 + 23, x0 + 30, y0 + 31), fill=PAL["red"])
+    d.rectangle((x0 + 21, y0 + 26, x0 + 35, y0 + 28), fill=PAL["red"])
+    d.text((x0 + 6, y1 - 12), "54.3% YES", font=ft("sans_b", 7), fill=PAL["red"])
+
+
+def _rial(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["navy"])
+    d.text((x0 + 6, y0 + 3), "TEHRAN", font=ft("sans_b", 7), fill=PAL["white"])
+    d.line([(x0 + 6, y0 + 12), (x0 + 20, y0 + 20), (x0 + 34, y0 + 16), (x0 + 50, y0 + 32)],
+           fill=(255, 90, 90), width=3)
+    d.polygon([(x0 + 44, y0 + 27), (x0 + 50, y0 + 32), (x0 + 44, y0 + 37)], fill=(255, 90, 90))
+    d.text((x0 + 6, y1 - 12), "3,000,000", font=ft("sans_b", 7), fill=PAL["gold"])
+
+
+def _football(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["green"])
+    d.text((x0 + 6, y0 + 3), "LONDON", font=ft("sans_b", 7), fill=PAL["white"])
+    d.ellipse((x0 + 6, y1 - 22, x1 - 6, y1 - 14), outline=PAL["white"], width=2)
+    d.rectangle((x0 + 18, y0 + 10, x0 + 44, y0 + 24), fill=PAL["white"])
+    d.line([(x0 + 18, y0 + 10), (x0 + 44, y0 + 24)], fill=PAL["ink"], width=1)
+    d.line([(x0 + 44, y0 + 10), (x0 + 18, y0 + 24)], fill=PAL["ink"], width=1)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=PAL["white"], outline=PAL["ink"])
+    d.text((x0 + 6, y1 - 12), "2-2", font=ft("sans_b", 7), fill=PAL["gold"])
+
+
+def _nfl(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["green"])
+    d.text((x0 + 6, y0 + 3), "NEW YORK", font=ft("sans_b", 7), fill=PAL["white"])
+    for i in range(4):
+        lx = x0 + 8 + i * 12
+        d.line([(lx, y0 + 12), (lx, y1 - 16)], fill=PAL["white"], width=1)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    d.ellipse((cx - 10, cy - 6, cx + 10, cy + 6), fill=PAL["red"], outline=PAL["white"])
+    d.text((x0 + 6, y1 - 12), "34-30", font=ft("sans_b", 7), fill=PAL["gold"])
+
+
+def _drone(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=(20, 20, 40))
+    d.text((x0 + 4, y0 + 3), "1,017", font=ft("sans_b", 7), fill=PAL["white"])
+    for sx, sy in [(8, 10), (24, 20), (40, 8), (50, 22)]:
+        d.ellipse((x0 + sx - 3, y0 + sy - 3, x0 + sx + 3, y0 + sy + 3), fill=PAL["white"])
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    d.rectangle((cx - 10, cy - 4, cx + 10, cy + 4), fill=(150, 150, 150))
+    for ox, oy in [(-16, -10), (16, -10), (-16, 10), (16, 10)]:
+        d.line([(cx, cy), (cx + ox, cy + oy)], fill=(150, 150, 150), width=2)
+        d.ellipse((cx + ox - 6, cy + oy - 2, cx + ox + 6, cy + oy + 2),
+                  outline=PAL["white"], width=2)
+    d.text((x0 + 4, y1 - 12), "KYIV", font=ft("sans_b", 7), fill=PAL["gold"])
+
+
+def _ship(d, x0, y0, x1, y1):
+    d.rectangle((x0, y0, x1, y1), fill=PAL["sea"])
+    d.text((x0 + 6, y0 + 3), "INCHEON", font=ft("sans_b", 7), fill=PAL["white"])
+    cy = (y0 + y1) // 2
+    d.rectangle((x0 + 4, cy - 4, x0 + 40, cy + 8), fill=(40, 40, 40))
+    d.rectangle((x0 + 12, cy - 12, x0 + 22, cy - 4), fill=(200, 200, 200))
+    d.polygon([(x0 + 40, cy - 12), (x0 + 52, cy), (x0 + 40, cy + 8)], fill=(120, 120, 120))
+    d.line([(x0 + 40, cy - 12), (x0 + 52, y0 + 8)], fill=PAL["gold"], width=2)
+    d.text((x0 + 6, y1 - 12), "MISSING", font=ft("sans_b", 7), fill=PAL["white"])
+
+
+SCENE_DRAW = {
+    "spain": _spain, "tanker": _tanker, "taipei": _taipei, "race": _race,
+    "troops": _troops, "reject": _reject, "street": _street, "swiss": _swiss,
+    "rial": _rial, "football": _football, "nfl": _nfl, "drone": _drone,
+    "ship": _ship,
+}
+
+
+# --- the numbered world map ----------------------------------------------
 PINS = {
     1: (-4, 40), 2: (56, 26), 3: (121, 25), 4: (51, 25), 5: (47, 25),
     6: (35, 32), 7: (90, 24), 8: (8, 47), 9: (51, 35), 10: (0, 51),
@@ -317,155 +365,170 @@ JITTER = {5: (10, -8), 16: (-10, 6), 4: (8, 6), 28: (-8, -6), 2: (6, -8),
           15: (8, 6), 32: (-8, -6), 40: (8, 4), 42: (-2, 8), 39: (8, -6),
           11: (6, 6), 19: (-6, -6), 44: (6, 6), 47: (-6, -6)}
 
+# Simple schematic continents, each a list of (longitude, latitude).
+CONTINENTS = [
+    [(-165, 66), (-140, 70), (-120, 72), (-95, 70), (-80, 60), (-75, 45),
+     (-80, 30), (-95, 20), (-105, 22), (-120, 32), (-125, 48), (-150, 60)],
+    [(-80, 10), (-60, 5), (-50, -5), (-40, -20), (-55, -35), (-70, -40),
+     (-75, -20), (-80, -5)],
+    [(-10, 36), (0, 44), (-5, 50), (5, 58), (15, 58), (25, 60), (30, 55),
+     (40, 50), (30, 42), (20, 40), (10, 38), (0, 36)],
+    [(-17, 15), (-10, 30), (10, 35), (30, 32), (43, 12), (51, 10), (40, -5),
+     (35, -20), (25, -30), (18, -35), (12, -18), (8, 4)],
+    [(35, 35), (45, 40), (55, 40), (60, 30), (55, 25), (48, 30), (43, 30),
+     (35, 30)],
+    [(60, 70), (90, 75), (120, 75), (150, 70), (160, 60), (140, 45),
+     (130, 35), (120, 25), (105, 10), (100, 5), (95, 15), (85, 20),
+     (75, 10), (70, 25), (60, 25), (55, 45), (50, 60)],
+    [(130, -12), (140, -15), (150, -25), (145, -38), (135, -35), (130, -25)],
+]
+REGION_LABELS = {"N AMERICA": (-105, 52), "S AMERICA": (-62, -18),
+                 "EUROPE": (12, 52), "AFRICA": (18, 2), "ASIA": (105, 48),
+                 "OCEANIA": (140, -28), "MIDDLE EAST": (48, 32)}
 
-def draw_map(d, box):
+
+def _world(d, box):
+    """Draw the schematic world map with numbered pins 1-50."""
     x0, y0, x1, y1 = box
-    d.rectangle(box, fill=(214, 232, 238), outline=INK, width=1)
+    d.rectangle(box, fill=PAL["pale"], outline=PAL["ink"], width=1)
 
-    def P(lon, lat):
-        return (x0 + int((lon + 180) / 360 * (x1 - x0)),
-                y0 + int((75 - lat) / 135 * (y1 - y0)))
-    continents = [
-        [(-168, 66), (-140, 70), (-120, 72), (-95, 70), (-80, 62), (-75, 45), (-80, 30), (-95, 20), (-105, 22), (-120, 32), (-125, 48), (-150, 60)],
-        [(-80, 10), (-60, 5), (-50, -5), (-40, -20), (-55, -35), (-70, -40), (-75, -20), (-80, -5)],
-        [(-10, 36), (0, 44), (-5, 50), (5, 58), (15, 58), (25, 60), (30, 55), (40, 50), (30, 42), (20, 40), (10, 38), (0, 36)],
-        [(-17, 15), (-10, 30), (10, 35), (30, 32), (43, 12), (51, 10), (40, -5), (35, -20), (25, -30), (18, -35), (12, -18), (8, 4)],
-        [(35, 35), (45, 40), (55, 40), (60, 30), (55, 25), (48, 30), (43, 30), (35, 30)],
-        [(60, 70), (90, 75), (120, 75), (150, 70), (160, 60), (140, 45), (130, 35), (120, 25), (105, 10), (100, 5), (95, 15), (85, 20), (75, 10), (70, 25), (60, 25), (55, 45), (50, 60)],
-        [(130, -12), (140, -15), (150, -25), (145, -38), (135, -35), (130, -25)],
-    ]
-    for c in continents:
-        d.polygon([P(lo, la) for lo, la in c], fill=(222, 208, 170), outline=(120, 110, 85))
-    for lab, (lo, la) in {"N AMERICA": (-105, 52), "S AMERICA": (-62, -18), "EUROPE": (12, 52),
-                          "AFRICA": (18, 2), "ASIA": (105, 48), "OCEANIA": (140, -28),
-                          "MIDDLE EAST": (48, 32)}.items():
-        px, py = P(lo, la)
-        d.text((px - 22, py - 4), lab, font=F(SANSB, 7), fill=GREY)
-    for n, (lo, la) in PINS.items():
-        jx, jy = JITTER.get(n, (0, 0))
-        px, py = P(lo, la)
-        px += jx
-        py += jy
-        d.ellipse([px - 7, py - 7, px + 7, py + 7], fill=RED, outline=(255, 255, 255), width=1)
-        d.text((px - 3 if n < 10 else px - 6, py - 5), str(n), font=F(SANSB, 7), fill=(255, 255, 255))
+    def proj(lon, lat):
+        px = x0 + int((lon + 180) / 360 * (x1 - x0))
+        py = y0 + int((75 - lat) / 135 * (y1 - y0))
+        return px, py
+
+    for shape in CONTINENTS:
+        d.polygon([proj(lo, la) for lo, la in shape], fill=PAL["land"],
+                  outline=(120, 110, 85))
+    for name, (lo, la) in REGION_LABELS.items():
+        px, py = proj(lo, la)
+        d.text((px - 22, py - 4), name, font=ft("sans_b", 7), fill=PAL["grey"])
+    for num, (lo, la) in PINS.items():
+        jx, jy = JITTER.get(num, (0, 0))
+        px, py = proj(lo, la)
+        px, py = px + jx, py + jy
+        d.ellipse((px - 7, py - 7, px + 7, py + 7), fill=PAL["red"],
+                  outline=PAL["white"], width=1)
+        off = -3 if num < 10 else -6
+        d.text((px + off, py - 5), str(num), font=ft("sans_b", 7), fill=PAL["white"])
 
 
-def main():
-    img = Image.new("RGB", (W, H), PAPER)
+# --- page assembly --------------------------------------------------------
+def build():
+    img = Image.new("RGB", (PAGE_W, PAGE_H), PAL["paper"])
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W - 1, H - 1], outline=INK, width=3)
-    d.line([14, 10, W - 14, 10], fill=INK, width=2)
+    d.rectangle((0, 0, PAGE_W - 1, PAGE_H - 1), outline=PAL["ink"], width=3)
+    d.line([(14, 10), (PAGE_W - 14, 10)], fill=PAL["ink"], width=2)
 
     # masthead
-    d.text((16, 22), "No. 29  •  2026", font=F(SANS, 10), fill=GREY)
-    d.text((14, 62), "ONE DAY  •  ONE PICTURE", font=F(SANSB, 9), fill=GREY)
-    d.text((W - 14 - 200, 22), "SUNDAY 29 NOV 2026", font=F(SANSB, 10), fill=RED)
-    d.text((W - 14 - 200, 62), "50 STORIES  •  ALL CHECKED", font=F(SANSB, 9), fill=GREY)
+    d.text((16, 22), "No. 29  •  2026", font=ft("sans", 10), fill=PAL["grey"])
+    d.text((14, 62), "ONE DAY  •  ONE PICTURE", font=ft("sans_b", 9), fill=PAL["grey"])
+    d.text((PAGE_W - 214, 22), "SUNDAY 29 NOV 2026", font=ft("sans_b", 10), fill=PAL["red"])
+    d.text((PAGE_W - 214, 62), "50 STORIES  •  ALL CHECKED", font=ft("sans_b", 9), fill=PAL["grey"])
     title = "THE WORLD TODAY"
-    tf = F(SERIFB, 42)
-    d.text(((W - d.textlength(title, font=tf)) / 2, 14), title, font=tf, fill=INK)
-    d.line([14, 78, W - 14, 78], fill=INK, width=2)
+    tf = ft("serif_b", 42)
+    d.text(((PAGE_W - d.textlength(title, font=tf)) / 2, 14), title, font=tf, fill=PAL["ink"])
+    d.line([(14, 78), (PAGE_W - 14, 78)], fill=PAL["ink"], width=2)
     sub = "EVERY STORY CHECKED TO 29 NOVEMBER 2026"
-    sf = F(SANSB, 12)
-    d.text(((W - d.textlength(sub, font=sf)) / 2, 82), sub, font=sf, fill=RED)
+    sf = ft("sans_b", 12)
+    d.text(((PAGE_W - d.textlength(sub, font=sf)) / 2, 82), sub, font=sf, fill=PAL["red"])
 
     # stats strip
-    d.rectangle([14, 100, W - 14, 120], fill=INK)
+    d.rectangle((14, 100, PAGE_W - 14, 120), fill=PAL["ink"])
     stats = "50 STORIES  •  10 REGIONS  •  14 FIELDS  •  15 SCENES  •  MAP 1-50  •  UTC TIMELINE  •  DATE CHECK"
-    stf = F(SANSB, 10)
-    d.text(((W - d.textlength(stats, font=stf)) / 2, 106), stats, font=stf, fill=(255, 255, 255))
+    stf = ft("sans_b", 10)
+    d.text(((PAGE_W - d.textlength(stats, font=stf)) / 2, 106), stats, font=stf, fill=PAL["white"])
 
     # UTC timeline strip (coarse labels only — no invented minutes)
-    d.rectangle([14, 124, W - 14, 146], outline=GREY, width=1)
-    d.text((20, 128), "UTC TIMELINE", font=F(SANSB, 9), fill=RED)
+    d.rectangle((14, 124, PAGE_W - 14, 146), outline=PAL["grey"], width=1)
+    d.text((20, 128), "UTC TIMELINE", font=ft("sans_b", 9), fill=PAL["red"])
     tl = "MORNING Kamchatka M6.7  •  AFTERNOON Qatar GP 16:00 UTC; Arsenal-City 16:30 GMT  •  EVENING Spain: PP 134, Sanchez concedes"
-    d.text((118, 129), tl, font=F(SANS, 9), fill=INK)
-    d.line([14, 146, W - 14, 146], fill=INK, width=1)
+    d.text((118, 129), tl, font=ft("sans", 9), fill=PAL["ink"])
+    d.line([(14, 146), (PAGE_W - 14, 146)], fill=PAL["ink"], width=1)
 
     # heroes 1-3
     hy, hh = 152, 188
-    for i, (n, head, summ, bdg, kind) in enumerate(HEROES):
+    for i, (num, head, summ, bdg, kind) in enumerate(HEROES):
         x = 14 + i * 334
-        d.rectangle([x, hy, x + 326, hy + hh], outline=INK, width=1)
-        scene(d, (x + 1, hy + 1, x + 325, hy + 100), kind)
-        d.text((x + 8, hy + 104), f"{n}", font=F(SERIFB, 14), fill=RED)
-        hf = F(SANSB, 12)
-        lines = wrap(d, head, hf, 300)
-        for j, ln in enumerate(lines[:2]):
-            d.text((x + 26, hy + 106 + j * 14), ln, font=hf, fill=INK)
-        para(d, x + 8, hy + 136, summ, F(SANS, 10), 310, 12, maxlines=3)
-        badge(d, x + 8, hy + hh - 18, bdg)
-        d.text((x + 84, hy + hh - 16), "29 NOV 2026", font=F(SANS, 8), fill=GREY)
+        d.rectangle((x, hy, x + 326, hy + hh), outline=PAL["ink"], width=1)
+        SCENE_DRAW[kind](d, x + 1, hy + 1, x + 325, hy + 100)
+        d.text((x + 8, hy + 104), str(num), font=ft("serif_b", 14), fill=PAL["red"])
+        hf = ft("sans_b", 12)
+        for j, ln in enumerate(fit(d, head, hf, 300)[:2]):
+            d.text((x + 26, hy + 106 + j * 14), ln, font=hf, fill=PAL["ink"])
+        block(d, x + 8, hy + 136, summ, ft("sans", 10), 310, 12, limit=3)
+        tag(d, x + 8, hy + hh - 18, bdg)
+        d.text((x + 84, hy + hh - 16), "29 NOV 2026", font=ft("sans", 8), fill=PAL["grey"])
 
     # illustrated 4-13
-    d.rectangle([14, 346, W - 14, 364], fill=RED)
-    d.text((20, 350), "ILLUSTRATED  •  STORIES 4-13  —  EVERY ONE WITH ITS OWN SCENE", font=F(SANSB, 10), fill=(255, 255, 255))
+    d.rectangle((14, 346, PAGE_W - 14, 364), fill=PAL["red"])
+    d.text((20, 350), "ILLUSTRATED  •  STORIES 4-13  —  EVERY ONE WITH ITS OWN SCENE",
+           font=ft("sans_b", 10), fill=PAL["white"])
     iy = 368
     for row in range(5):
         for col in range(2):
-            n, head, summ, bdg, kind = ILLUSTRATED[row * 2 + col]
+            num, head, summ, bdg, kind = ILLUSTRATED[row * 2 + col]
             x = 14 + col * 501
             y = iy + row * 56
-            d.rectangle([x, y, x + 497, y + 53], outline=GREY, width=1)
-            scene(d, (x + 1, y + 1, x + 57, y + 52), kind)
-            d.text((x + 64, y + 4), f"{n}", font=F(SERIFB, 12), fill=RED)
-            hf = F(SANSB, 10)
-            d.text((x + 82, y + 5), head, font=hf, fill=INK)
-            para(d, x + 64, y + 20, summ, F(SANS, 9), 424, 11, maxlines=2)
-            badge(d, x + 64, y + 40, bdg)
+            d.rectangle((x, y, x + 497, y + 53), outline=PAL["grey"], width=1)
+            SCENE_DRAW[kind](d, x + 1, y + 1, x + 57, y + 52)
+            d.text((x + 64, y + 4), str(num), font=ft("serif_b", 12), fill=PAL["red"])
+            d.text((x + 82, y + 5), head, font=ft("sans_b", 10), fill=PAL["ink"])
+            block(d, x + 64, y + 20, summ, ft("sans", 9), 424, 11, limit=2)
+            tag(d, x + 64, y + 40, bdg)
 
     # map 1-50
     my = 654
-    d.rectangle([14, my, W - 14, my + 18], fill=INK)
-    d.text((20, my + 3), "THE WORLD IN NUMBERS  —  MAP 1-50", font=F(SANSB, 10), fill=(255, 255, 255))
-    d.text((W - 260, my + 3), "RED PIN = STORY NUMBER", font=F(SANS, 9), fill=(255, 255, 255))
-    draw_map(d, (14, my + 20, W - 14, my + 100))
+    d.rectangle((14, my, PAGE_W - 14, my + 18), fill=PAL["ink"])
+    d.text((20, my + 3), "THE WORLD IN NUMBERS  —  MAP 1-50", font=ft("sans_b", 10), fill=PAL["white"])
+    d.text((PAGE_W - 260, my + 3), "RED PIN = STORY NUMBER", font=ft("sans", 9), fill=PAL["white"])
+    _world(d, (14, my + 20, PAGE_W - 14, my + 100))
 
-    # rest 14-50
+    # the rest 14-50
     ry = 760
-    d.rectangle([14, ry, W - 14, ry + 18], fill=RED)
-    d.text((20, ry + 3), "THE REST OF THE DAY  —  STORIES 14-50", font=F(SANSB, 10), fill=(255, 255, 255))
-    for idx, (n, head, bdg) in enumerate(REST):
+    d.rectangle((14, ry, PAGE_W - 14, ry + 18), fill=PAL["red"])
+    d.text((20, ry + 3), "THE REST OF THE DAY  —  STORIES 14-50", font=ft("sans_b", 10), fill=PAL["white"])
+    for idx, (num, head, bdg) in enumerate(REST):
         col = idx // 13
-        row = idx % 13
+        r = idx % 13
         x = 14 + col * 334
-        y = ry + 21 + row * 9
-        d.text((x, y), f"{n}", font=F(SANSB, 8), fill=RED)
-        d.text((x + 20, y), head, font=F(SANS, 8), fill=INK)
-        badge(d, x + 268, y, bdg, small=True)
+        y = ry + 21 + r * 9
+        d.text((x, y), str(num), font=ft("sans_b", 8), fill=PAL["red"])
+        d.text((x + 20, y), head, font=ft("sans", 8), fill=PAL["ink"])
+        tag(d, x + 268, y, bdg, tiny=True)
 
     # date check + not yet
     by = 904
-    for col, (title, items, colr) in enumerate([
-        ("DATE CHECK — NOT 29 NOVEMBER (EXCLUDED)", EXCLUDED, RED),
-        ("NOT YET — AFTER 29 NOVEMBER", NOTYET, TEAL),
+    for col, (heading, items, colour) in enumerate([
+        ("DATE CHECK — NOT 29 NOVEMBER (EXCLUDED)", EXCLUDED, PAL["red"]),
+        ("NOT YET — AFTER 29 NOVEMBER", NOTYET, PAL["teal"]),
     ]):
         x = 14 + col * 501
-        d.rectangle([x, by, x + 497, by + 64], outline=INK, width=1)
-        d.rectangle([x, by, x + 497, by + 16], fill=colr)
-        d.text((x + 6, by + 3), title, font=F(SANSB, 9), fill=(255, 255, 255))
+        d.rectangle((x, by, x + 497, by + 64), outline=PAL["ink"], width=1)
+        d.rectangle((x, by, x + 497, by + 16), fill=colour)
+        d.text((x + 6, by + 3), heading, font=ft("sans_b", 9), fill=PAL["white"])
         if col == 0:
             for i, (t, why) in enumerate(items):
                 cx = x + 6 + (i // 6) * 248
                 cy = by + 19 + (i % 6) * 7
-                d.text((cx, cy), f"X {t} - {why}", font=F(SANS, 7), fill=INK)
+                d.text((cx, cy), "X " + t + " - " + why, font=ft("sans", 7), fill=PAL["ink"])
         else:
             for i, t in enumerate(items):
                 cx = x + 6 + (i // 3) * 248
                 cy = by + 19 + (i % 3) * 11
-                d.text((cx, cy), f"* {t}", font=F(SANS, 8), fill=INK)
+                d.text((cx, cy), "* " + t, font=ft("sans", 8), fill=PAL["ink"])
 
-    # footer legend + sources
+    # footer: legend, sources, regions, fields
     fy = 972
-    d.line([14, fy, W - 14, fy], fill=INK, width=1)
+    d.line([(14, fy), (PAGE_W - 14, fy)], fill=PAL["ink"], width=1)
     d.text((14, fy + 3), "BADGES:  CONFIRMED = 2+ outlets  •  OFFICIAL = on the record  •  REPORTED = one outlet",
-           font=F(SANSB, 8), fill=INK)
+           font=ft("sans_b", 8), fill=PAL["ink"])
     d.text((14, fy + 13), "Sources: OneTurn day page (106 stories), Reuters, AP, AFP, Yonhap, SCMP, BBC, FIA. All 50 stories dated 29 Nov 2026.",
-           font=F(SANS, 7), fill=GREY)
+           font=ft("sans", 7), fill=PAL["grey"])
     d.text((14, fy + 23), "Regions: Europe, East Asia, Southeast Asia, South Asia, Middle East, North America, South America, Africa, Oceania, Global.",
-           font=F(SANS, 7), fill=GREY)
+           font=ft("sans", 7), fill=PAL["grey"])
     d.text((14, fy + 33), "Fields: Politics, Conflict, Disaster, Science, Technology, Markets, Health, Economy, Energy, Justice, Space, Sport, Culture, Society.",
-           font=F(SANS, 7), fill=GREY)
+           font=ft("sans", 7), fill=PAL["grey"])
 
     out = os.path.join(HERE, "entry.png")
     img.save(out, "PNG", optimize=True)
@@ -473,4 +536,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    build()

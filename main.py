@@ -1,62 +1,76 @@
-#!/usr/bin/env python3
-"""THE WORLD TODAY - 29 November 2026 in one picture.
+"""THE WORLD TODAY — entrypoint for make.fun news-image-20261129.
 
-Entry for make.fun news-image-20261129. The front page was drawn
-by draw.py (PIL) from 50 verified 29-Nov-2026 stories — 10 regions,
-14 fields, 15 drawn scenes, a numbered 1-50 world map, a UTC timeline
-and a DATE CHECK box — and saved as entry.png in this repository.
-This program copies that image, unchanged, to the output directory
-the grader gives it.
+The front page is drawn by draw.py (PIL) from 50 verified stories of
+29 Nov 2026 — 10 regions, 14 fields, 15 drawn scenes, a numbered
+1-50 world map, a UTC timeline and a DATE CHECK box — and saved as
+entry.png next to this file. This entrypoint only checks that image
+and hands it to the grader, unchanged.
 
-Deterministic: same bytes in, same bytes out, no network, no clock,
-no randomness. Standard library only.
+Output directory, in order: a directory given on the command line,
+then MAKEFUN_OUTPUT_DIR, then OUTPUT_DIR, then /output.
+Run it with: python3 main.py [output-dir]
 """
-import os
-import shutil
-import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "entry.png")
+import os
+import struct
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+IMAGE = HERE / "entry.png"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
-MAX_BYTES = 1048576
+MAX_BYTES = 1_048_576
 MAX_SIDE = 1024
 
 
-def main():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.environ.get("OUTPUT_DIR") or "/output"
-    os.makedirs(out_dir, exist_ok=True)
-    with open(SRC, "rb") as f:
-        data = f.read()
-    if data[:8] != PNG_MAGIC:
-        print("entry.png is not a PNG", file=sys.stderr)
-        return 1
+def fail(message):
+    print("error:", message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def read_dimensions(data):
+    """Return (width, height) from a PNG IHDR chunk, or None."""
+    if len(data) < 33 or data[:8] != PNG_MAGIC:
+        return None
+    if data[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
+
+
+def check_image(path):
+    data = path.read_bytes()
     if len(data) > MAX_BYTES:
-        print("entry.png exceeds 1 MiB", file=sys.stderr)
-        return 1
-    # The IHDR chunk must follow the signature: 4-byte length, "IHDR", 13 bytes
-    # of data, 4-byte CRC — so a valid PNG is at least 33 bytes and bytes 12-16
-    # spell IHDR. Reject a truncated header before trusting the dimensions.
-    if len(data) < 33 or data[12:16] != b"IHDR":
-        print("entry.png has no valid IHDR chunk", file=sys.stderr)
-        return 1
-    # Width/height live in the IHDR chunk (bytes 16-24, big-endian).
-    width = int.from_bytes(data[16:20], "big")
-    height = int.from_bytes(data[20:24], "big")
-    if width > MAX_SIDE or height > MAX_SIDE:
-        print("entry.png exceeds 1024x1024", file=sys.stderr)
-        return 1
-    dst = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(SRC, dst)
-    # Read the copy back: the grader must receive exactly the bytes we
-    # validated above, so refuse to report success on a short copy.
-    with open(dst, "rb") as f:
-        written = f.read()
-    if written != data:
-        print("copy mismatch: output differs from entry.png", file=sys.stderr)
-        return 1
-    print(f"wrote {dst} ({len(data)} bytes, {width}x{height})")
-    return 0
+        fail(f"{path.name} is {len(data)} bytes, over the 1 MiB cap")
+    size = read_dimensions(data)
+    if size is None:
+        fail(f"{path.name} is not a readable PNG")
+    if size[0] > MAX_SIDE or size[1] > MAX_SIDE:
+        fail(f"{path.name} is {size[0]}x{size[1]}, over 1024x1024")
+    return data, size
+
+
+def pick_output_dir():
+    for key in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
+        value = os.environ.get(key)
+        if value:
+            return Path(value)
+    return Path("/output")
+
+
+def run(argv):
+    if not IMAGE.exists():
+        fail("entry.png is missing — run python3 draw.py first")
+    data, size = check_image(IMAGE)
+    out_dir = Path(argv[1]) if len(argv) > 1 else pick_output_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "entry.png"
+    target.write_bytes(data)
+    again = target.read_bytes()
+    if again != data:
+        fail("the copied file differs from entry.png")
+    print(f"wrote {target} ({size[0]}x{size[1]}, {len(data)} bytes)")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(sys.argv)
